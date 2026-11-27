@@ -1,0 +1,39 @@
+{
+  "agent": "manager",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Grep",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"/Users/bronx/Documents/IA Projet/luina-environnement/.venv/bin/graphify\" hook-guard search",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "Read|Glob",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"/Users/bronx/Documents/IA Projet/luina-environnement/.venv/bin/graphify\" hook-guard read",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "matcher": "compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"/Users/bronx/Documents/IA Projet/luina-environnement/.venv/bin/graphify\" hook-guard compact",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}
