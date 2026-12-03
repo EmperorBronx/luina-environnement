@@ -27,17 +27,28 @@ Le binaire est `.venv/bin/graphify` (hors PATH). Le détail des pipelines est da
 | Opération | Commande | Modèle ? | Statut ici |
 |---|---|---|---|
 | Mise à jour AST (code) | `.venv/bin/graphify update .` ; `--force` (écrase même si moins de nœuds, ou `GRAPHIFY_FORCE=1`), `--no-cluster` (aide du CLI) | Non | **Connue pour fonctionner** (c'est celle utilisée par les agents jusqu'ici) |
-| Mise à jour sémantique incrémentale | `/graphify . --update` (skill tierce, `references/update.md`) | Oui (sous-agents ou Gemini si une clé est déjà définie) | **Non vue fonctionner ici** (voir piège) |
+| Mise à jour sémantique incrémentale (skill tierce) | `/graphify . --update` (skill tierce, `references/update.md`) | Oui (sous-agents `general-purpose` ou Gemini si une clé est déjà définie) | **Inutilisable par l'agent `graphify`** : la Part B de `SKILL.md` exige l'outil Agent, qu'il n'a pas, et aucune clé Gemini n'est définie (constat du 2026-12-02) |
+| Extraction sémantique sans interface | `.venv/bin/graphify extract . --backend claude-cli` | Oui (CLI `claude -p`, abonnement Claude Code, sans clé) | **Jamais exécutée ici** ; voir « Extraction `extract --backend claude-cli` » |
 | Reconstruction complète avec réduction autorisée | `/graphify . --force` (skill tierce) | Oui | Non vue fonctionner ici |
 | Re-clustering seul | `.venv/bin/graphify cluster-only .` (équivalent de `--cluster-only`, nomme les communautés avec un LLM sauf `--no-label`) | Éventuellement (nommage) | À vérifier |
 | Surveillance automatique | `--watch` (skill tierce, `references/add-watch.md`) : code seul reconstruit sans modèle ; docs : pose un drapeau et demande `--update` | Non pour le code | Processus de fond : ne pas lancer sans demande |
 
 - **PIÈGE DOCUMENTÉ : espace dans le chemin du projet.** Le chemin du projet contient une espace (« IA Projet »). La skill tierce utilise `$(cat graphify-out/.graphify_python)` sans guillemets dans tous ses blocs bash : la commande se coupe à l'espace et le pipeline complet échoue (documenté dans `docs/installation.md`, section 5, « Chemin avec espaces »). Seule la mise à jour AST `.venv/bin/graphify update .` est connue pour fonctionner ici. **Ne prétends pas que le pipeline sémantique fonctionne sans l'avoir vu fonctionner** ; en cas de demande sémantique, annonce le risque d'échec au manager avant de commencer, et propose soit un chemin sans espace (décision de l'utilisateur), soit de s'en tenir à l'AST.
+- **Extraction `extract --backend claude-cli`** (constat du 2026-12-02 par lecture de l'aide et du code installé, graphifyy 0.9.121 ; non exécutée)
+  - `graphify --help` décrit `extract <path>` comme une extraction complète sans interface (AST et sémantique). Le backend `claude-cli` n'apparaît pas dans la liste de `--backend` de l'aide, mais le code l'accepte. Passe toujours `--backend` explicitement : sinon `extract` choisit lui-même un backend.
+  - Mode incrémental dès que `graphify-out/graph.json` existe et sans `--force`. Le périmètre est fixé par le manifeste : sont repris tous les documents dont `semantic_hash` est vide ou périmé dans `graphify-out/manifest.json`, pas seulement ceux du lot. Aucune option ne limite l'extraction à une liste de fichiers. Le 2026-12-02, 184 fichiers (environ 170 000 mots) auraient été traités pour un lot de 11 Markdown.
+  - **Mesure obligatoire avant toute demande d'accord** : donne au manager le nombre de fichiers et de mots qui seraient envoyés au modèle, sans appel à un modèle. Pour cela, compte les entrées sans `semantic_hash` dans `manifest.json`, ou simule la sélection de `extract` avec les fonctions de graphify en lecture seule, par un script placé hors du dépôt. Si tu ne peux pas mesurer, dis-le.
+  - **`--exclude` est proscrit** : l'exclusion est enregistrée dans la configuration du graphe et les sources exclues sont retirées du graphe.
+  - N'utilise pas `--allow-partial` ni `--allow-dedup-shrink` sans l'accord explicite du manager.
+  - Le backend `claude-cli` traite un fichier à la fois : l'extraction est lente.
+  - `claude -p` est lancé depuis le dépôt et charge `CLAUDE.md`, les skills et les serveurs MCP du dossier courant : chaque appel supporte ce surcoût, non chiffré. **À vérifier** : si le réglage `"agent": "manager"` de `.claude/settings.json` et le serveur `notion` de `.mcp.json` s'appliquent aussi à ces appels.
+  - `extract` produit `graph.json` et l'analyse, mais ni le rapport ni les noms de communautés : ensuite, `.venv/bin/graphify cluster-only . --no-label` (sans modèle) ; le nommage par modèle demande un accord séparé.
+  - Le piège de l'espace dans le chemin concerne le pipeline de la skill tierce. `extract` ne l'utilise pas, mais il n'a pas été vu fonctionner avec ce chemin.
 - **Vérifications avant**
   1. `graphify-out/graph.json` existe (Glob ou `ls`) ; sinon, une construction complète est nécessaire (accord de coût requis).
   2. Date de `graphify-out/graph.json` (`ls -l`) et fichiers modifiés depuis (`git status`, `git diff --stat`).
   3. Nombre de nœuds si disponible : seule la sortie d'une mise à jour l'affiche (« Graph: N nodes, M edges ») ; ne pas en déduire un nombre d'une autre commande. L'en-tête de `GRAPH_REPORT.md` peut le contenir (à vérifier).
-  4. Accord de coût présent dans le brief pour toute opération autre que l'AST.
+  4. Accord de coût présent dans le brief pour toute opération autre que l'AST, et donné sur le périmètre réel mesuré. Si le brief vise seulement les fichiers du lot et que le périmètre réel est plus large, ne lance rien : rapporte le périmètre réel au manager.
 - **Vérifications après**
   1. Coller la sortie réelle de la commande ; relever le nombre de nœuds et d'arêtes affiché.
   2. Date de `graphify-out/graph.json` mise à jour.
@@ -49,7 +60,7 @@ Le binaire est `.venv/bin/graphify` (hors PATH). Le détail des pipelines est da
   - « Graph is empty » : extraction sans nœud ; ne rien écraser, remonter l'échec.
   - « refused to shrink graphify-out/graph.json » : suppression de fichiers ; voir `--force`.
   - `.graphify_python` manquant : le garde « Interpreter guard » de `SKILL.md` recrée le fichier ; dépend du piège de l'espace, à vérifier.
-  - Mise à jour AST qui n'indexe pas les changements de Markdown : comportement à vérifier (le CLI décrit « re-extract code files »).
+  - Mise à jour AST et Markdown (constat du 2026-12-02) : `update .` indexe la structure des Markdown (un nœud par titre), mais pas leur couche sémantique. Il enregistre dans le manifeste l'empreinte `ast_hash` seulement, et efface `semantic_hash` quand le contenu d'un document change. Exception non expliquée : `README.md` et `.claude/agents/manager.md` n'avaient aucun nœud de titre.
 - **Clés d'API** : graphify ne lit que `GEMINI_API_KEY`/`GOOGLE_API_KEY` ; ne jamais demander, saisir ni écrire une clé dans le dépôt.
 
 ## Déroulé
@@ -88,3 +99,4 @@ Le binaire est `.venv/bin/graphify` (hors PATH). Le détail des pipelines est da
 - `.claude/skills/graphify/SKILL.md`, `references/update.md`, `references/add-watch.md`, `references/hooks.md` (skill tierce), consultés le 2026-11-28.
 - `.venv/bin/graphify --help` (`update`, `cluster-only`, `watch`), exécuté le 2026-11-28.
 - `docs/installation.md`, section 5 (chemin avec espaces, coût).
+- Rapport de l'agent `graphify` du 2026-12-02 (graphifyy 0.9.121) : sortie de `update .`, aide du CLI, lecture du code installé (`llm.py`, `cli.py`) pour `extract --backend claude-cli`, simulation sans modèle de la sélection sémantique, lecture de `manifest.json` et `cost.json`.

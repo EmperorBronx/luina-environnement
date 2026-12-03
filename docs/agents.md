@@ -31,6 +31,7 @@ Le `manager` est le point d'entrée : `.claude/settings.json` le définit comme 
 | [`security`](../.claude/agents/security.md) | Audit de cybersécurité en lecture seule, déclenché par le manager quand il le juge nécessaire | `security-*` |
 | [`tester`](../.claude/agents/tester.md) | QA Web et Mobile | `tester-*`, `developer-*-test` |
 | [`graphify`](../.claude/agents/graphify.md) | Gardien du graphe de connaissances : interroge le graphe, vérifie son état et le met à jour uniquement sur demande du manager (n'écrit que dans `graphify-out/`) | `graphify-manager`, `graphify-query`, `graphify-update` |
+| [`project-tracker`](../.claude/agents/project-tracker.md) | Gardien du suivi de projet dans Notion : crée l'espace du projet, une carte par sous-tâche, met à jour les statuts et lit l'état du tableau, uniquement sur demande du manager (seul agent à écrire dans Notion, sans terminal ni écriture de fichier) | `project-tracker-notion-workspace`, `project-tracker-notion-tasks`, `manager-project-tracking` |
 
 ## Règles transverses
 
@@ -38,6 +39,8 @@ Le `manager` est le point d'entrée : `.claude/settings.json` le définit comme 
 - **Aucun texte en dur dans le code client (`developer-swift`, `developer-android`, `developer-nodejs-front`).** Les textes affichés à l'utilisateur sont dans des fichiers localisables à part : `Localizable.xcstrings` (iOS), `res/values/strings.xml` (Android), fichiers de traduction par langue (web).
 
 - **Cache local d'abord (`manager`, `developer-swift`, `developer-android`, `developer-nodejs-front`).** Quand c'est possible, les clients stockent les données en cache local et affichent ce cache en attendant le résultat des requêtes ; le serveur reste la source de vérité et le cache est invalidé (durée, version, déconnexion).
+
+- **Suivi de projet dans Notion (`manager`, `project-tracker`).** Optionnel. Le plan du `manager` fait foi et Notion en est le reflet : une carte par sous-tâche, mise à jour par vagues. Seul `project-tracker` écrit dans Notion ; « À valider » exige une preuve observée et « Terminé » la validation de l'utilisateur. Voir le [guide Notion](notion.md).
 
 Le détail par skill est dans le [catalogue des skills](skills.md#règles-transverses).
 

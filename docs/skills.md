@@ -204,6 +204,7 @@ Note : `developer-swift-lib-charts` n'a pas d'équivalent officiel Android (déc
 | [`manager-qa-testing`](../.claude/skills/manager-qa-testing/SKILL.md) | `managing-web-mobile-qa-and-testing` | `/qa-mgmt` | Pilote la QA : recette, sévérité, multi-appareils. |
 | [`manager-security-audit`](../.claude/skills/manager-security-audit/SKILL.md) | `deciding-and-managing-security-audits` | `/sec-gate` | Décide si un audit de sécurité est nécessaire, le cadre, le planifie et suit les corrections. |
 | [`manager-choose-ai-model`](../.claude/skills/manager-choose-ai-model/SKILL.md) | `routing-tasks-to-optimal-ai-models` | `/route-model` | Choisit le niveau de modèle d'IA adapté avant de déléguer une tâche. |
+| [`manager-project-tracking`](../.claude/skills/manager-project-tracking/SKILL.md) | `managing-project-tracking` | `/project-tracking` (à confirmer) | Reflète le plan dans Notion : création de l'espace au démarrage du projet, une carte par sous-tâche, statuts, synchronisation par vagues, brief de l'agent `project-tracker`. |
 
 ## Cybersécurité
 
@@ -238,3 +239,12 @@ Ces skills sont utilisées par l'agent `graphify`, sur décision du manager. Ell
 | [`graphify-manager`](../.claude/skills/graphify-manager/SKILL.md) | `managing-graphify-knowledge-graph` | `/graphify-manager` (à confirmer) | Aide le manager à décider quand et à quel coût mettre à jour le graphe, et quelle règle inclure dans les briefs. |
 | [`graphify-query`](../.claude/skills/graphify-query/SKILL.md) | `querying-graphify-knowledge-graph` | `/graphify-query` (à confirmer) | Interroge le graphe (`query`, `path`, `explain`, `section`) et lit le résultat avant tout grep. |
 | [`graphify-update`](../.claude/skills/graphify-update/SKILL.md) | `updating-graphify-knowledge-graph` | `/graphify-update` (à confirmer) | Met à jour ou reconstruit le graphe, avec vérifications et pièges connus (espace dans le chemin). |
+
+## Suivi de projet (Notion)
+
+Ces skills sont utilisées par l'agent `project-tracker`, sur décision du manager (skill `manager-project-tracking`, tableau « Manager »). Elles passent par le serveur MCP `notion` déclaré dans `.mcp.json`. Les commandes ci-dessous sont proposées et à confirmer. Voir le [guide Notion](notion.md).
+
+| Fichier | Skill (`name`) | Commande | Rôle |
+|---|---|---|---|
+| [`project-tracker-notion-workspace`](../.claude/skills/project-tracker-notion-workspace/SKILL.md) | `creating-notion-project-workspace` | `/notion-workspace` (à confirmer) | Crée une seule fois l'espace Notion du projet : page d'accueil, base « Tâches » et son schéma, vues, vérifications et bloc de configuration. |
+| [`project-tracker-notion-tasks`](../.claude/skills/project-tracker-notion-tasks/SKILL.md) | `syncing-tasks-to-notion` | `/notion-tasks` (à confirmer) | Crée une carte par sous-tâche sans doublon, met à jour les statuts avec garde-fous (preuve, validation), ajoute les comptes rendus en commentaires, lit l'état du tableau. |

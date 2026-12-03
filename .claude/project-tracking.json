@@ -1,0 +1,9 @@
+{
+  "tool": "notion",
+  "enabled": true,
+  "project": "luina-environnement",
+  "hub_url": "https://app.notion.com/p/42a22d5a553981caa6f8e3ea1717da0b",
+  "tasks_database_url": "https://app.notion.com/p/42a22d5a553981a39ee4fd7e1d9fc2ec",
+  "tasks_data_source": "collection://42a22d5a-5539-81a0-a1ca-000b1b08acc8",
+  "created_on": "2026-12-02"
+}

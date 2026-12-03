@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # install.sh : met en place l'environnement Claude Code de luina-environnement
-# (skills, agents, manager comme point d'entrée, graphify en option).
+# (skills, agents, manager comme point d'entrée, graphify et Notion en option).
 #
 # Usage : ./install.sh [DOSSIER_PROJET] [options]      (voir --help)
 set -euo pipefail
@@ -9,6 +9,8 @@ SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DEST="$PWD"
 GLOBAL=0
 GRAPHIFY=0
+NOTION=0
+NOTION_MCP_URL="https://mcp.notion.com/mcp"
 FORCE=0
 DRY=0
 SET_AGENT=1
@@ -37,9 +39,12 @@ Options :
                         swift, kotlin, nodejs-front, nodejs-back, database, all
                         (ex. --stacks swift,nodejs-back,database)
   --global              installe dans ~/.claude (tous les projets) : skills et agents
-                        uniquement, sans réglage "manager" ni graphify
+                        uniquement, sans réglage "manager", ni graphify, ni Notion
   --with-graphify       installe aussi graphify dans le projet (.venv, skill, règles et
                         hooks dans CLAUDE.md et .claude/settings.json)
+  --with-notion         prépare le suivi de projet dans Notion : déclare le serveur MCP
+                        "notion" dans .mcp.json (l'espace Notion du projet se crée ensuite
+                        depuis Claude Code, voir docs/notion.md)
   --no-default-agent    ne fait pas du manager l'agent principal (pas de clé "agent")
   --force               remplace les skills et agents déjà présents, et remplace une
                         clé "agent" différente dans settings.json
@@ -63,6 +68,7 @@ while [ $# -gt 0 ]; do
     --stacks=*) STACKS="${1#--stacks=}"; [ -n "$STACKS" ] || die "--stacks attend une liste (ex. swift,kotlin)." ;;
     --global) GLOBAL=1 ;;
     --with-graphify) GRAPHIFY=1 ;;
+    --with-notion) NOTION=1 ;;
     --no-default-agent) SET_AGENT=0 ;;
     --force) FORCE=1 ;;
     --dry-run) DRY=1 ;;
@@ -77,6 +83,7 @@ done
 
 if [ "$GLOBAL" -eq 1 ]; then
   [ "$GRAPHIFY" -eq 0 ] || die "--with-graphify s'installe par projet : retirez --global."
+  [ "$NOTION" -eq 0 ] || die "--with-notion s'installe par projet : retirez --global."
   DEST="$HOME"
 else
   [ -d "$DEST" ] || die "le dossier projet '$DEST' n'existe pas."
@@ -351,6 +358,62 @@ setup_graphify() {
 }
 [ "$GRAPHIFY" -eq 1 ] && setup_graphify
 
+# --- 5. Notion (option) -----------------------------------------------------
+# Déclare le serveur MCP "notion" dans le .mcp.json du projet, sans toucher aux autres serveurs.
+# L'espace Notion du projet est ensuite créé depuis Claude Code par l'agent project-tracker.
+# NOTION_OK passe à 1 seulement si le serveur est (ou serait, en dry-run) déclaré dans .mcp.json.
+NOTION_OK=0
+setup_notion() {
+  step "Notion (suivi de projet)"
+  local mcp="$DEST/.mcp.json"
+  if [ "$DRY" -eq 1 ]; then
+    info "[dry-run] déclarerait le serveur MCP \"notion\" ($NOTION_MCP_URL) dans $mcp"
+    NOTION_OK=1
+    return 0
+  fi
+  if [ ! -f "$mcp" ]; then
+    printf '{\n  "mcpServers": {\n    "notion": {\n      "type": "http",\n      "url": "%s"\n    }\n  }\n}\n' "$NOTION_MCP_URL" > "$mcp"
+    info "créé : .mcp.json avec le serveur MCP \"notion\" ($NOTION_MCP_URL)"
+    NOTION_OK=1
+    return 0
+  fi
+  command -v python3 >/dev/null 2>&1 \
+    || die "python3 est nécessaire pour modifier $mcp (ajoutez-y à la main le serveur \"notion\" : $NOTION_MCP_URL)."
+  # Codes de sortie : 0 = serveur déclaré (ajouté ou déjà présent), 3 = fichier laissé tel quel.
+  local rc=0
+  python3 - "$mcp" "$NOTION_MCP_URL" <<'PY' || rc=$?
+import json, sys
+path, url = sys.argv[1], sys.argv[2]
+manual = f"Ajoutez-y à la main le serveur \"notion\" ({url})."
+try:
+    with open(path, encoding="utf-8") as f:
+        data = json.load(f)
+except Exception as e:
+    print(f"  .mcp.json illisible ({e}) : non modifié. {manual}")
+    sys.exit(3)
+servers = data.get("mcpServers") if isinstance(data, dict) else None
+if servers is None and isinstance(data, dict):
+    servers = data["mcpServers"] = {}
+if not isinstance(servers, dict):
+    print(f"  .mcp.json inattendu (la racine ou \"mcpServers\" n'est pas un objet JSON) : non modifié. {manual}")
+    sys.exit(3)
+if "notion" in servers:
+    print("  déjà configuré : serveur MCP \"notion\" présent dans .mcp.json (conservé tel quel)")
+else:
+    servers["notion"] = {"type": "http", "url": url}
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2, ensure_ascii=False); f.write("\n")
+    print("  mis à jour : serveur MCP \"notion\" ajouté à .mcp.json")
+PY
+  if [ "$rc" -eq 0 ]; then
+    NOTION_OK=1
+  elif [ "$rc" -ne 3 ]; then
+    info "Attention : échec de la modification de .mcp.json (code $rc). Ajoutez-y à la main le serveur \"notion\" ($NOTION_MCP_URL)."
+  fi
+  return 0
+}
+if [ "$NOTION" -eq 1 ]; then setup_notion; fi
+
 # --- Résumé -----------------------------------------------------------------
 step "Terminé"
 echo "  $N_NEW ajouté(s), $N_REPL remplacé(s), $N_SKIP ignoré(s) (déjà présents), $N_FILT écarté(s) (technologie non retenue)"
@@ -363,8 +426,18 @@ if [ "$GLOBAL" -eq 1 ]; then
   echo "     dans le .claude/settings.json de ce projet (ou relancez ce script sans --global)."
 else
   echo "  2. Vérifiez les agents avec /agents ; la session doit démarrer en tant que manager."
+  NEXT=3
   if [ "$GRAPHIFY" -eq 1 ]; then
-    echo "  3. Construisez le graphe avec /graphify . (l'extraction de documents consomme des tokens)."
+    echo "  $NEXT. Construisez le graphe avec /graphify . (l'extraction de documents consomme des tokens)."
+    NEXT=$((NEXT + 1))
+  fi
+  if [ "$NOTION" -eq 1 ] && [ "$NOTION_OK" -eq 1 ]; then
+    echo "  $NEXT. Notion : tapez /mcp, choisissez « notion » et connectez-vous, puis demandez au manager :"
+    echo "     « Crée l'espace Notion du projet » (détails dans docs/notion.md du dépôt luina-environnement)."
+  elif [ "$NOTION" -eq 1 ]; then
+    echo "  $NEXT. Notion : le serveur MCP \"notion\" n'a pas été déclaré (voir le message plus haut)."
+    echo "     Corrigez .mcp.json ou ajoutez-y le serveur à la main ($NOTION_MCP_URL), puis tapez /mcp"
+    echo "     et demandez au manager « Crée l'espace Notion du projet » (voir docs/notion.md)."
   fi
 fi
 exit 0
